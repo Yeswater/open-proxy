@@ -44,11 +44,11 @@ Get-FileHash .\open-proxy-windows-x64.zip -Algorithm SHA256
    - 推送形如 `v0.4.0` 的 tag：构建、上传 artifact，并创建 / 更新 GitHub Release。
    - `workflow_dispatch`：手动演练构建，只上传 Actions artifact，不创建 release。
    - `pull_request` 到 `main`：只构建和测试，不发布。
-2. **macOS job（`macos-15`）**
+2. **macOS job（`macos-15-intel`）**
    - 运行 Swift 订阅核心测试 `./scripts/test.sh`。
    - 对 `arm64` 与 `x86_64` 分别运行 `./scripts/package_macos.sh <arch>`。
    - 脚本调用 `scripts/fetch_release_assets.py`：从 `packaging/release-assets.json` 读取固定版本和 SHA-256，下载对应架构的 mihomo 与 geo 数据到构建临时目录，并校验哈希。
-   - `macos-15` 的 Swift 工具链交叉编译两种架构（`MACOS_ARCH`）；`build.sh` 在 `RELEASE_BUILD=1` 下只复制运行必需的白名单资源，并在打包前再次拒绝 `subscription.txt`、`meta.json`、私人的 provider YAML，防止发布包夹带本机凭据。
+   - Intel runner 的 Swift 工具链交叉编译 `arm64` 与 `x86_64` 两种架构（`MACOS_ARCH`），避开 arm64 macOS hosted runner 的容量队列；`build.sh` 在 `RELEASE_BUILD=1` 下只复制运行必需的白名单资源，并在打包前再次拒绝 `subscription.txt`、`meta.json`、私人的 provider YAML，防止发布包夹带本机凭据。
    - 校验产物架构、`codesign --verify --deep --strict`、内置 mihomo 的架构，以及可执行文件是否存在；然后加入 `LICENSE`、`NOTICE.md`、README 和安装说明，用 `ditto` 打成 zip。
    - `unzip -tq` 和“不得含私人文件”的检查在 workflow 中再跑一次。
 3. **Windows job（`windows-latest`）**

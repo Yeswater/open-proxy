@@ -18,7 +18,9 @@ concurrency:
 jobs:
   macos:
     name: Build macOS packages
-    runs-on: macos-15
+    # Build both architectures on the Intel runner: it can cross-compile arm64
+    # and avoids the heavily contended arm64 macOS hosted-runner pool.
+    runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
       - name: Check out repository

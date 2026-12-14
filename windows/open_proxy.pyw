@@ -94,6 +94,7 @@ class OpenProxyApp:
         self.engine = EngineManager(self.support_dir, api=self.api)
         self.store = SubscriptionStore(self.support_dir, self.engine.reload_provider)
         self.system_proxy = WindowsSystemProxy(self.support_dir / "proxy-backup.json")
+        self.proxy_owned = False
         self.ui_queue: queue.Queue = queue.Queue()
         self.tray = None
         self.quitting = False
@@ -652,12 +653,14 @@ class OpenProxyApp:
         try:
             if self.system_proxy.enabled():
                 self.system_proxy.disable()
+                self.proxy_owned = False
                 self.notice_var.set("已关闭系统代理，并恢复原来的 Windows 系统代理设置。")
             else:
                 if self.node_count <= 0:
                     self.notice_var.set("还没有可用节点，请先完成订阅导入。")
                     return
                 self.system_proxy.enable()
+                self.proxy_owned = True
                 self.notice_var.set(
                     "已启用系统代理：浏览器等遵循系统代理的 App 会走内置 mihomo。"
                 )
@@ -719,7 +722,9 @@ class OpenProxyApp:
             return
         self.quitting = True
         try:
-            if os.name == "nt":
+            if os.name == "nt" and (
+                self.proxy_owned or self.system_proxy.snapshot_path.is_file()
+            ):
                 self.system_proxy.disable()
         except Exception:
             pass
