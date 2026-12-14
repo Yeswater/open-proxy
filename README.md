@@ -110,7 +110,7 @@ python3 -m unittest discover -s windows/tests -v
 
 ## 发布
 
-推送 `v*` tag 后，[`.github/workflows/release.yml`](.github/workflows/release.yml) 会在原生 macOS 与 Windows runner 上测试、下载并校验固定版本的第三方资源、构建三个 zip，然后创建带 `SHA256SUMS.txt` 的 GitHub Release。`workflow_dispatch` 可只演练构建 artifact。完整流程、发版步骤、未签名提示和第三方升级方式见 [docs/releases.md](docs/releases.md)。
+推送 `v*` tag 后，[`.github/workflows/release.yml`](.github/workflows/release.yml) 会在原生 macOS 与 Windows runner 上测试、下载并校验固定版本的第三方资源、构建三个 zip，然后创建带 `SHA256SUMS.txt` 的 GitHub Release。也可以在 Actions 页面手动运行 **Release packages**（默认按 `Info.plist` 版本生成 / 复用 `v<version>` tag 并发布；可选手动指定 tag）。完整流程、发版步骤、未签名提示和第三方升级方式见 [docs/releases.md](docs/releases.md)。
 
 ## 隐私与安全
 
