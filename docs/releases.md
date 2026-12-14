@@ -42,7 +42,7 @@ Get-FileHash .\open-proxy-windows-x64.zip -Algorithm SHA256
 
 1. **触发**
    - 推送形如 `v0.4.0` 的 tag：构建、上传 artifact，并创建 / 更新 GitHub Release。
-   - `workflow_dispatch`：手动发布。可填 `tag`（默认 `v<Info.plist version>`）；若 tag 尚不存在，会在当前提交上创建它，然后同样构建并发布 GitHub Release（不会跳过 release job）。
+   - `workflow_dispatch`：手动演练构建，只上传 Actions artifact，不创建 release。
    - `pull_request` 到 `main`：只构建和测试，不发布。
 2. **macOS job（`macos-15-intel`）**
    - 运行 Swift 订阅核心测试 `./scripts/test.sh`。
@@ -55,9 +55,9 @@ Get-FileHash .\open-proxy-windows-x64.zip -Algorithm SHA256
    - 安装 `packaging/windows/requirements.txt`（固定版本），运行 Windows 客户端核心的 Python 单元测试（包含真实 HTTP fixture 的 `flag=clash` 回退和事务回滚；在 Windows 上还会测试系统代理注册表恢复）。
    - `python scripts/package_windows.py` 下载并校验 Windows mihomo + geo，复制配置，用 PyInstaller 构建单文件 `OpenProxy.exe`（嵌入资源与图标），把 docs / LICENSE 一起放进 zip 顶层目录。
    - 对打包出的 exe 运行 `OpenProxy.exe --smoke-test <report.json>`：在临时配置目录启动内置 `mihomo.exe`，确认本地 controller 可访问、资源文件完整，然后停止引擎并写出 JSON 报告。失败会让 job 失败。
-4. **release job（tag 推送和 workflow_dispatch）**
+4. **release job（仅在 tag 上）**
    - 下载两个 job 的 artifact 到 `dist/`。
-   - 解析并检查 release tag：tag 必须与 `Info.plist` 的 `CFBundleShortVersionString` 完全一致（`v0.4.0` ↔ `0.4.0`），避免把未升级版本号的构建误发成新版本。手动触发时默认取 `v<version>`；若该 tag 不存在就用 GITHUB_TOKEN 在当前提交创建（这种 API 创建不会递归触发新的 workflow），若 tag 已存在则必须指向本次构建的提交，否则失败提示。
+   - 检查 tag 与 `Info.plist` 的 `CFBundleShortVersionString` 完全一致（`v0.4.0` ↔ `0.4.0`），避免把未升级版本号的构建误发成新版本。
    - 生成 `SHA256SUMS.txt`；取静态发布说明并拼上 GitHub 自动生成的 commit notes。
    - `gh release create`；如果 release 已存在则 `gh release edit`，再用 `gh release upload --clobber` 覆盖同名 assets，所以重跑 tag 构建不会失败。
 
@@ -66,18 +66,16 @@ Get-FileHash .\open-proxy-windows-x64.zip -Algorithm SHA256
 ## 维护者发版步骤
 
 1. 确认改动已合并到 `main`，先改版本号。macOS 的 `Info.plist` 里 `CFBundleShortVersionString` 是发布版本来源；例如改成 `0.5.0`，同时更新 `CFBundleVersion`。
-2. 在 `main` 上触发发布（二选一）：
+2. 在 `main` 上打 tag 并推送：
 
-   - 打 tag 并推送：
+   ```sh
+   git tag v0.5.0
+   git push origin v0.5.0
+   ```
 
-     ```sh
-     git tag v0.5.0
-     git push origin v0.5.0
-     ```
-
-   - 在 Actions 页面选 **Release packages → Run workflow**，或 `gh workflow run release.yml --ref main`（可传输入 `tag=v0.5.0`）。这也会执行 release job：默认 tag `v<Info.plist version>` 不存在时自动创建在当前提交，已存在则校验它指向当前提交，然后发布。
-3. 等待三个 job 全部完成；页面自动生成 GitHub Release，附件应为三个 zip、`SHA256SUMS.txt`，并且 tag 与 version 匹配。
-4. 更新/重跑：再次 `git push --force` 到同一个 tag 或重跑 workflow。release job 会更新 notes 并覆盖同名 zip / checksum，不会因为 release 已存在而报错。
+3. 打开 Actions 的 **Release packages** 运行，等待三个 job 完成；页面自动生成 GitHub Release，附件应为三个 zip、`SHA256SUMS.txt`，并且 tag 与 version 匹配。
+4. 想先不发布只验证构建：在 Actions 页面选 **Release packages → Run workflow**，或 `gh workflow run release.yml --ref main`。这只会生成可下载的 Actions artifacts。
+5. 更新/重跑：再次 `git push --force` 到同一个 tag 或重跑 workflow。release job 会更新 notes 并覆盖同名 zip / checksum，不会因为 release 已存在而报错。
 
 ## 更新第三方版本
 
