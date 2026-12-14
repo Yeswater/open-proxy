@@ -7,6 +7,12 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (default: v<Info.plist version>)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -119,7 +125,7 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name != 'pull_request'
     needs: [macos, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -137,18 +143,49 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: Check tag against Info.plist version
+      - name: Resolve release tag and verify Info.plist version
+        id: release
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_TAG: ${{ inputs.tag }}
         run: |
-          python3 - <<'PY'
-          import os
+          set -euo pipefail
+          version="$(python3 - <<'PY'
           import plistlib
           with open("Info.plist", "rb") as handle:
-              version = plistlib.load(handle)["CFBundleShortVersionString"]
-          tag = os.environ["GITHUB_REF_NAME"]
-          if tag != f"v{version}":
-              raise SystemExit(f"tag {tag} does not match v{version} from Info.plist")
+              print(plistlib.load(handle)["CFBundleShortVersionString"])
           PY
+          )"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            tag="${GITHUB_REF_NAME}"
+          else
+            tag="${REQUESTED_TAG:-v${version}}"
+          fi
+          if [ "${tag}" != "v${version}" ]; then
+            echo "tag ${tag} does not match v${version} from Info.plist" >&2
+            exit 1
+          fi
+
+          tag_sha="$(git ls-remote --tags "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" \
+            "refs/tags/${tag}" "refs/tags/${tag}^{}" | awk '{print $1}' | tail -n 1)"
+          if [ -z "${tag_sha}" ]; then
+            if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+              echo "tag ${tag} is missing from the remote" >&2
+              exit 1
+            fi
+            echo "Creating tag ${tag} at ${GITHUB_SHA}"
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+              -f ref="refs/tags/${tag}" -f sha="${GITHUB_SHA}" >/dev/null
+            tag_sha="${GITHUB_SHA}"
+          fi
+          if [ "${tag_sha}" != "${GITHUB_SHA}" ]; then
+            echo "tag ${tag} points to ${tag_sha}, but this run built ${GITHUB_SHA}." >&2
+            echo "Dispatch from the tagged commit or choose a tag at this commit." >&2
+            exit 1
+          fi
+          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
 
       - name: Generate SHA256SUMS.txt
         shell: bash
@@ -162,11 +199,12 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
         run: |
           set -euo pipefail
           sed "s|__REPO__|${GITHUB_REPOSITORY}|g" packaging/RELEASE_NOTES.md > /tmp/open-proxy-release-notes.md
           if gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
-              -f tag_name="${GITHUB_REF_NAME}" --jq .body > /tmp/open-proxy-auto-notes.md; then
+              -f tag_name="${TAG}" --jq .body > /tmp/open-proxy-auto-notes.md; then
             if [ -s /tmp/open-proxy-auto-notes.md ]; then
               printf '\n\n---\n\n' >> /tmp/open-proxy-release-notes.md
               cat /tmp/open-proxy-auto-notes.md >> /tmp/open-proxy-release-notes.md
@@ -177,7 +215,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ steps.release.outputs.tag }}
         run: |
           set -euo pipefail
           if gh release view "$TAG" >/dev/null 2>&1; then
