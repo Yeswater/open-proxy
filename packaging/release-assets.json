@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "mihomoVersion": "v1.19.33",
+  "mihomo": {
+    "macos-arm64": {
+      "url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.33/mihomo-darwin-arm64-v1.19.33.gz",
+      "sha256": "060b64b0f2c9a310831db0fe4adb2878de67bfa606c311813c1f13966aa504b6",
+      "archive": "gzip"
+    },
+    "macos-x86_64": {
+      "url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.33/mihomo-darwin-amd64-compatible-v1.19.33.gz",
+      "sha256": "eefe967b74312f70b64efa0dfa54929d00c7af8e94416e1b12df09863a40f35b",
+      "archive": "gzip"
+    },
+    "windows-x64": {
+      "url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.33/mihomo-windows-amd64-v1.19.33.zip",
+      "sha256": "6ab2180875f9f6fff8b19386d760daec257f66b45f72b3afc650634272fa837a",
+      "archive": "zip",
+      "member": "mihomo-windows-amd64.exe"
+    }
+  },
+  "geo": {
+    "geoip.dat": {
+      "url": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.dat",
+      "sha256": "51f2d65dc6427334235b09e1477963c087241d25f0c16bbf9da744d1f4b51013"
+    },
+    "geosite.dat": {
+      "url": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat",
+      "sha256": "346e6ea9fe56ad1d72d5b1b9a91cd849fdfae705c09c4c2619e283d53e7fbf4d"
+    },
+    "Country.mmdb": {
+      "url": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/country.mmdb",
+      "sha256": "c03dce77031b24ae3fe1aa1c2206cedf8cbbbd0b563002f6e83f71d72a8584aa"
+    }
+  }
+}

@@ -1,0 +1,190 @@
+name: Release packages
+
+on:
+  push:
+    tags:
+      - "v*"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  macos:
+    name: Build macOS packages
+    # Build both architectures on the Intel runner: it can cross-compile arm64
+    # and avoids the heavily contended arm64 macOS hosted-runner pool.
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python for pinned asset downloads
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install certifi for HTTPS downloads
+        run: python -m pip install --disable-pip-version-check certifi==2026.11.20
+
+      - name: Run Swift subscription tests
+        run: ./scripts/test.sh
+
+      - name: Package Apple Silicon app
+        run: ./scripts/package_macos.sh arm64
+
+      - name: Package Intel app
+        run: ./scripts/package_macos.sh x86_64
+
+      - name: Verify macOS archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          for archive in dist/open-proxy-macos-arm64.zip dist/open-proxy-macos-x86_64.zip; do
+            unzip -tq "$archive"
+            if unzip -Z1 "$archive" | grep -E '(^|/)(subscription\.txt|meta\.json|providers/[^/]+\.yaml)$'; then
+              echo "private file found in $archive" >&2
+              exit 1
+            fi
+            echo "verified $archive"
+          done
+
+      - name: Upload macOS archives
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-packages
+          path: |
+            dist/open-proxy-macos-arm64.zip
+            dist/open-proxy-macos-x86_64.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    name: Build Windows package
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: packaging/windows/requirements.txt
+
+      - name: Install Windows build dependencies
+        run: python -m pip install --disable-pip-version-check -r packaging/windows/requirements.txt
+
+      - name: Run Windows client tests
+        run: python -m unittest discover -s windows/tests -v
+
+      - name: Build and smoke-test OpenProxy.exe
+        run: python scripts/package_windows.py
+
+      - name: Verify Windows archive
+        shell: pwsh
+        run: |
+          $zip = "dist/open-proxy-windows-x64.zip"
+          if (-not (Test-Path $zip)) { throw "missing $zip" }
+          $entries = @'
+          import sys, zipfile
+          names = zipfile.ZipFile(sys.argv[1]).namelist()
+          if any(n.endswith(("/subscription.txt", "/meta.json")) or "/providers/" in n and n.endswith(".yaml") for n in names):
+              raise SystemExit("private file found in archive")
+          print("\n".join(names))
+          '@
+          $entries | Out-File -FilePath "$env:RUNNER_TEMP/check_zip.py" -Encoding utf8
+          python "$env:RUNNER_TEMP/check_zip.py" $zip
+
+      - name: Upload Windows archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-package
+          path: dist/open-proxy-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download built archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Check tag against Info.plist version
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          import plistlib
+          with open("Info.plist", "rb") as handle:
+              version = plistlib.load(handle)["CFBundleShortVersionString"]
+          tag = os.environ["GITHUB_REF_NAME"]
+          if tag != f"v{version}":
+              raise SystemExit(f"tag {tag} does not match v{version} from Info.plist")
+          PY
+
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum open-proxy-*.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Prepare release notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sed "s|__REPO__|${GITHUB_REPOSITORY}|g" packaging/RELEASE_NOTES.md > /tmp/open-proxy-release-notes.md
+          if gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+              -f tag_name="${GITHUB_REF_NAME}" --jq .body > /tmp/open-proxy-auto-notes.md; then
+            if [ -s /tmp/open-proxy-auto-notes.md ]; then
+              printf '\n\n---\n\n' >> /tmp/open-proxy-release-notes.md
+              cat /tmp/open-proxy-auto-notes.md >> /tmp/open-proxy-release-notes.md
+            fi
+          fi
+
+      - name: Create or update GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file /tmp/open-proxy-release-notes.md
+          else
+            gh release create "$TAG" --verify-tag \
+              --title "open-proxy $TAG" \
+              --notes-file /tmp/open-proxy-release-notes.md
+          fi
+          gh release upload "$TAG" dist/open-proxy-*.zip dist/SHA256SUMS.txt --clobber

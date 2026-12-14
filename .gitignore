@@ -7,6 +7,10 @@
 xcuserdata/
 .idea/
 .vscode/
+dist/
+build/
+__pycache__/
+*.pyc
 
 # Credentials and personal data: never commit these.
 resources/subscription.txt

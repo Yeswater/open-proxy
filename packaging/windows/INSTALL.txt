@@ -1,0 +1,35 @@
+open-proxy for Windows (x64)
+============================
+
+归档里有：
+  OpenProxy.exe     Windows 桌面/托盘客户端（已内置运行所需文件）
+  README.md         完整说明
+  LICENSE           GPL-3.0
+  NOTICE.md         第三方版权与许可说明
+
+系统要求
+  Windows 10 / 11 x64。
+  不需要安装 Python 或 .NET；解压后即可运行。
+
+使用
+  1. 解压 zip 到普通文件夹（例如桌面上的 open-proxy）。
+  2. 双击 OpenProxy.exe。
+  3. 首次打开会显示订阅引导：粘贴机场的 Clash 订阅链接，或在「站点地址 + Token」
+     标签页只填站点和 token。导入成功后会显示节点数量与用量。
+  4. 点「启用系统代理」后，浏览器和遵循 Windows 系统代理的 App 会走内置 mihomo。
+     关闭开关或退出程序时会恢复原来的 Windows 系统代理设置。
+  5. 关闭窗口会最小化到系统托盘；右键托盘图标可重新显示主窗口或退出。
+  6. 配置与 engine.log 在 %LOCALAPPDATA%\OpenProxy\。
+
+范围
+  Windows 首版只提供系统代理，不包含全局 TUN，也没有登录时自启。
+  macOS 版提供系统代理和全局 TUN。
+
+未签名提示
+  exe 未使用 Windows 代码签名证书。SmartScreen 若提示「已保护你的电脑」，
+  可以点「更多信息」→「仍要运行」。请先核对下方校验和并确认来源可信。
+
+校验下载
+  在 PowerShell 中执行：
+    Get-FileHash .\open-proxy-windows-x64.zip -Algorithm SHA256
+  与 SHA256SUMS.txt 中对应的一行比较（大小写不敏感）。

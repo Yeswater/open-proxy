@@ -1,11 +1,25 @@
 # open-proxy
 
-一个**自带 mihomo 内核的 macOS 菜单栏代理控制 App**：不依赖 Clash Verge 之类的客户端，自己管理内核、TUN、系统代理、分流规则、订阅更新和登录自启。
+一个**自带 mihomo 内核的跨平台代理控制 App**：不依赖 Clash Verge 之类的客户端，自己管理内核、TUN、系统代理、分流规则、订阅更新和登录自启。macOS 端是完整的菜单栏客户端；Windows 端首版提供桌面/托盘客户端、订阅导入与系统代理。
 
 > 界面里的 App 名仍显示为「顺路」；项目、仓库和 Swift 源码入口名为 **open-proxy**。
 > 内部 bundle id（`app.shunlu.menubar`）与数据目录（`~/Library/Application Support/Shunlu`）沿用早期版本，避免已有安装的偏好、TUN helper 和登录项失效。
 
+## 下载
+
+不用自己编译：到 [Releases](https://github.com/Yeswater/open-proxy/releases/latest) 下载对应系统的压缩包，解压即可运行。
+
+| 下载文件 | 系统 |
+|---|---|
+| `open-proxy-macos-arm64.zip` | macOS 13+，Apple Silicon |
+| `open-proxy-macos-x86_64.zip` | macOS 13+，Intel |
+| `open-proxy-windows-x64.zip` | Windows 10/11 x64 |
+
+每个包都已内置对应架构的 mihomo、geo 数据、配置、许可和安装说明，同页还有 `SHA256SUMS.txt`。包当前未做 Developer ID / Windows 代码签名，首次运行的系统提示和处理方式见 [docs/releases.md](docs/releases.md)。
+
 ## 功能
+
+### macOS 菜单栏版
 
 - **三档接管方式**：`直连` / `系统代理` / `全局 TUN`
   - 全局 TUN：安装自己的 LaunchDaemon helper（`app.shunlu.engine`），由 root 运行 App 内置的 mihomo 并创建 utun；终端在内的所有 App 都生效。
@@ -21,6 +35,13 @@
 - 显示订阅已用流量 / 总量 / 到期日、当前普通线路与 AI 线路。
 - 正常退出自动关闭 TUN 与系统代理，但保留 root helper 待命；下次打开自动恢复上次选择的接管方式。
 
+### Windows 客户端（首版）
+
+- 桌面窗口 + 系统托盘，`OpenProxy.exe` 单文件，已内置 `mihomo.exe`、geo 数据和配置，不需要安装 Python 或 .NET。
+- 首次打开引导获取 Clash 订阅链接，支持完整链接或「站点地址 + Token」；导入、更新失败自动回滚，支持 24 小时自动检查。
+- 一键开关 Windows 系统代理（写入当前用户 Internet Settings，退出或关闭时恢复原设置），只影响遵循系统代理的 App。
+- 首版不包含 Windows 全局 TUN、体检、测速选线、登录自启；这些仍是 macOS 版能力。
+
 ## 工作原理（简述）
 
 - 单文件 Swift：`OpenProxy.swift`（SwiftUI 视图 + AppKit 窗口/菜单栏 + Clash API via `/usr/bin/curl`）。
@@ -31,26 +52,36 @@
 
 ## 构建
 
-要求 macOS 13+（当前仅在 macOS 26.6.2 / arm64 / Swift 6.3.2 实测）。
+### 本地构建（macOS）
+
+要求 macOS 13+ 与 Xcode 命令行工具。发布流程同时构建 arm64 与 x86_64。
 
 ```sh
 git clone https://github.com/Yeswater/open-proxy.git
 cd open-proxy
 ```
 
-仓库**不包含** mihomo 二进制、geo 数据、订阅链接、节点凭据和用量信息。先把自己的运行资源放进 `resources/`（均已在 `.gitignore`）：
+仓库**不包含** mihomo 二进制、geo 数据、订阅链接、节点凭据和用量信息（都已 `.gitignore`）。可以用固定版本的下载脚本准备运行资源：
 
-| 文件 | 说明 |
-|---|---|
-| `resources/mihomo` | mihomo v1.19.33 macOS arm64 二进制（可执行） |
-| `resources/geosite.dat`, `geoip.dat`, `Country.mmdb` | mihomo geo 数据 |
+```sh
+python3 scripts/fetch_release_assets.py --target macos-arm64 --out resources
+```
+
+Intel 用 `--target macos-x86_64`，Windows 构建用 `--target windows-x64`。脚本会从 `packaging/release-assets.json` 读取固定 URL 并校验 SHA-256；目标可选 `macos-arm64` / `macos-x86_64` / `windows-x64`。
 
 ```sh
 ./build.sh
 open "/Applications/顺路.app"
 ```
 
-默认输出到 `/Applications/顺路.app`（不可写时用 `~/Applications/顺路.app`）；需要输出到别处可设 `APP_DEST=/path/to/顺路.app ./build.sh`。
+默认输出到 `/Applications/顺路.app`（不可写时用 `~/Applications/顺路.app`）；需要输出到别处可设 `APP_DEST=/path/to/顺路.app ./build.sh`，Intel 可设 `MACOS_ARCH=x86_64`。要制作发布用 zip：
+
+```sh
+./scripts/package_macos.sh arm64
+./scripts/package_macos.sh x86_64
+```
+
+脚本自动下载对应资源、编译、做架构与签名自检，并输出到 `dist/open-proxy-macos-*.zip`。
 
 **不再需要**事先准备 `resources/subscription.txt`、`resources/providers/*.yaml` 或 `resources/meta.json`。全新 checkout 可以直接构建；首次启动时 App 会创建空的 provider / meta 占位，并进入订阅引导。导入成功后才会写入真实凭据。若本地已有这些文件（例如从 `*.example.*` 复制并填写），首次启动仍会沿用。
 
@@ -72,14 +103,20 @@ open "/Applications/顺路.app"
 
 ```sh
 ./scripts/test.sh
+python3 -m unittest discover -s windows/tests -v
 ```
 
-测试只依赖系统 Swift 编译器，不需要网络或真实订阅；覆盖订阅链接解析与 V2Board 拼接、`flag=clash` 回退 URL、Clash / Base64 / HTML 响应识别、`subscription-userinfo` / `profile-title` 头解析，以及导入成功、私有权限、重载失败 / 节点数为 0 时的事务回滚。
+第一行是 Swift 版核心测试，只依赖系统 Swift 编译器；覆盖订阅链接解析与 V2Board 拼接、`flag=clash` 回退 URL、Clash / Base64 / HTML 响应识别、`subscription-userinfo` / `profile-title` 头解析，以及导入成功、私有权限、重载失败 / 节点数为 0 时的事务回滚。第二行是 Windows 客户端核心测试（在非 Windows 上会跳过注册表相关测试），并用本地 HTTP fixture 验证实际下载与 `flag=clash` 回退。两者都不需要网络或真实订阅。
+
+## 发布
+
+推送 `v*` tag 后，[`.github/workflows/release.yml`](.github/workflows/release.yml) 会在原生 macOS 与 Windows runner 上测试、下载并校验固定版本的第三方资源、构建三个 zip，然后创建带 `SHA256SUMS.txt` 的 GitHub Release。`workflow_dispatch` 可只演练构建 artifact。完整流程、发版步骤、未签名提示和第三方升级方式见 [docs/releases.md](docs/releases.md)。
 
 ## 隐私与安全
 
 - **不要把 `resources/subscription.txt`、`resources/providers/*.yaml`、`resources/meta.json`、节点截图或日志提交到仓库**；它们含机场 token、服务器地址、密码、UUID 或用量。`.gitignore` 已覆盖。
 - 在 App 内配置的订阅链接和节点文件也只在本地：`~/Library/Application Support/Shunlu/subscription.txt`、`providers/yiyuan.yaml`、`meta.json` 均以 0600 保存；界面只显示隐藏了 Token 的站点地址。替换失败会恢复原文件。
+- Windows 版的配置与订阅在 `%LOCALAPPDATA%\OpenProxy\`；系统代理设置保存了可恢复的原值快照，退出时还原。发布包不包含用户订阅、provider 或 meta，构建脚本会拒绝这类本机文件进入 zip。
 - TUN helper 会以 **root** 运行你的 `config.yaml` 里的 mihomo 并创建系统路由；请先审阅源码/配置再安装。卸载命令：
   ```sh
   osascript -e 'do shell script "launchctl bootout system/app.shunlu.engine; rm -f /Library/LaunchDaemons/app.shunlu.engine.plist" with administrator privileges'
@@ -90,9 +127,10 @@ open "/Applications/顺路.app"
 
 ## 已知限制
 
-- 仅实测 arm64；`build.sh` 里 target 是 `arm64-apple-macos13.0`。
-- 使用 ad-hoc 签名、未经 Apple 公证，首次打开可能需在系统设置里允许。
-- mihomo、geo 数据需自行提供；项目不随仓库分发二进制。
+- macOS arm64 在真实 macOS 上实测；x86_64 包由 CI 交叉编译并通过架构、签名自检，但没有在实体 Intel Mac 上人工跑过。
+- macOS 包使用 ad-hoc 签名、未经 Apple 公证；Windows exe 未签名。首次打开可能需按 [docs/releases.md](docs/releases.md) 绕过系统提示。
+- 仓库不提交 mihomo、geo 等大文件；本地构建和 Release 使用 `scripts/fetch_release_assets.py` 下载固定版本并校验 SHA-256。
+- Windows 首版只支持系统代理，不包含 TUN、体检、测速选线和登录自启。
 - 魔戒备用 provider 不会自动更新；App 内的订阅设置和自动更新只管理主订阅（`yiyuan`）。
 - 分组名（`一元机场`、`一元自动`、`魔戒自动` 等）和 provider 名（`yiyuan`、`mojie`）仍是 `config.yaml` 与源码里的固定模板；任意机场的 Clash 订阅内容可导入主订阅，但换面板后不会自动重命名这些分组。
 - 只导入 Clash YAML；如果机场返回 Base64 通用订阅，会提示回面板选择 Clash / Mihomo 格式，不做协议转换。
@@ -102,4 +140,5 @@ open "/Applications/顺路.app"
 
 - [mihomo / Clash.Meta](https://github.com/MetaCubeX/mihomo)：GPL-3.0（构建后的 App 会内置其二进制，请遵守其许可并获取对应源码）。
 - [MetaCubeX meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat)：geo 规则的来源之一（自行获取时请遵守上游许可）。
+- Windows 版打包使用 [PyInstaller](https://pyinstaller.org/)、[pystray](https://github.com/moses-palmer/pystray)、[Pillow](https://python-pillow.org/) 与 [certifi](https://github.com/certifi/python-certifi)；许可信息见各自项目。
 - 本项目代码以 **GPL-3.0** 发布，见 [LICENSE](LICENSE) 与 [NOTICE.md](NOTICE.md)。
