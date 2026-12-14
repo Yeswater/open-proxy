@@ -1,0 +1,9 @@
+{
+  "name": "My subscription",
+  "upload": 0,
+  "download": 0,
+  "total": 0,
+  "expire": 0,
+  "lastUpdated": 0,
+  "updateIntervalHours": 24
+}

@@ -1,0 +1,24 @@
+.DS_Store
+.build/
+*.app
+*.bak
+*.tmp
+*.swp
+xcuserdata/
+.idea/
+.vscode/
+
+# Credentials and personal data: never commit these.
+resources/subscription.txt
+resources/meta.json
+resources/providers/*.yaml
+!resources/providers/*.example.yaml
+
+# Large third-party binaries and geo data.
+resources/mihomo
+resources/geosite.dat
+resources/geoip.dat
+resources/Country.mmdb
+
+# Local-only assets may be copied into a checkout for build/test.
+AppIcon.iconset/
