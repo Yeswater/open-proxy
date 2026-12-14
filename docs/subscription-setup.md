@@ -70,7 +70,7 @@ App 会按常见 V2Board 面板的地址规则拼接：
 
 ## 隐私
 
-订阅链接和节点文件只保存在本机的 `~/Library/Application Support/Shunlu/`：
+订阅链接和节点文件只保存在本机的 `~/Library/Application Support/Shunlu/`（macOS）或 `%LOCALAPPDATA%\OpenProxy\`（Windows）：
 
 - `subscription.txt`、`providers/yiyuan.yaml`、`meta.json` 和 provider 备份的权限为 `0600`，所在目录为 `0700`。
 - 界面只显示隐藏 Token 的站点地址；错误提示不会回显完整 URL。
